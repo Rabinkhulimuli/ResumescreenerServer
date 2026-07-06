@@ -1,13 +1,11 @@
-from transformers import pipeline
-
-# NER pipeline
-ner_pipeline = pipeline("ner", model="dslim/bert-base-NER", aggregation_strategy="simple")  # type: ignore
+from app.startup import get_ner_pipeline
 
 def extract_skills_ner(text: str):
     """
     Extract skills from job description using HuggingFace NER.
     Returns a clean list of skill strings.
     """
+    ner_pipeline = get_ner_pipeline()
     entities = ner_pipeline(text)
     skills = []
 

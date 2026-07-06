@@ -1,0 +1,17 @@
+{
+  "MERN Stack": ["MongoDB", "Express", "React", "Node.js"],
+  "MEAN Stack": ["MongoDB", "Express", "Angular", "Node.js"],
+  "DevOps": ["Docker", "Kubernetes", "CI/CD", "Terraform", "AWS"],
+  "Digital Marketing": ["SEO", "Content Marketing", "Google Analytics", "Google Ads"],
+  "Financial Analysis": ["Excel", "Forecasting", "Budgeting", "Financial Modeling"],
+  "Talent Acquisition": ["Recruiting", "Interviewing", "Candidate Sourcing", "Onboarding"],
+  "Customer Acquisition": ["Digital Marketing", "Sales", "Lead Generation", "Funnel Optimization"],
+  "Predictive Modeling": ["Machine Learning", "Statistics", "Feature Engineering", "Data Analysis"],
+  "Machine Learning": ["Predictive Modeling", "Model Training", "Feature Engineering", "Python"],
+  "Project Management": ["Agile", "Scrum", "Jira", "Risk Management"],
+  "Healthcare Compliance": ["HIPAA", "Patient Safety", "Clinical Documentation"],
+  "Operations Management": ["Process Improvement", "Logistics", "Supply Chain", "KPI"],
+  "Customer Support": ["Zendesk", "Ticketing Systems", "Issue Resolution"],
+  "Human Resources": ["Payroll", "HRIS", "Employee Relations", "People Analytics"],
+  "Marketing": ["Campaign Management", "Brand Strategy", "Performance Marketing"]
+}

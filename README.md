@@ -1,71 +1,99 @@
-# AI Resume Ranking System - Backend
+# AI Resume Screener Backend
 
-FastAPI-based backend for intelligent resume screening and ranking using TF-IDF and cosine similarity.
+FastAPI backend for explainable resume ranking.
 
-## Prerequisites
+## What Changed
 
-- Python 3.8+
-- pip or pip3
+The backend now uses:
+- canonical skill normalization
+- domain classification
+- skill expansion for stacks and business concepts
+- semantic skill matching with sentence-transformers
+- weighted scoring with penalties
+- explanation generation for each candidate
 
-## Installation
+## API
 
-1. **Navigate to the backend folder:**
-   ```bash
-   cd backend
-   ```
+- `GET /` returns `{ "status": "running" }`
+- `GET /health` returns `{ "status": "healthy" }`
+- `POST /api/rank-resumes` accepts `job_description` and resume uploads
 
-2. **Create and activate virtual environment:**
-   ```bash
-   python -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   ```
+## Local Development
 
-3. **Install dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+1. Create a virtual environment.
+2. Activate it.
+3. Install dependencies with `pip install -r requirements.txt`.
+4. Copy `.env.example` to `.env` if you want to override defaults.
+5. Start the API with:
 
-## Running the Server
-
-Start the development server:
 ```bash
-uvicorn app.main:app --reload
+uvicorn app.main:app --host 0.0.0.0 --port 7860 --reload
 ```
 
-The API will be available at: **http://localhost:8000**
+## Docker
 
-- API docs: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+Build the image:
 
-## API Endpoint
+```bash
+docker build -t ai-resume-ranking-backend .
+```
 
-### POST `/api/rank-resumes`
+Run the container:
 
-Ranks resumes based on job description and mandatory skills.
+```bash
+docker run --rm -p 7860:7860 --env-file .env ai-resume-ranking-backend
+```
 
-**Parameters:**
-- `job_description` (string): Job description text
-- `mandatory_skills` (string): Comma-separated mandatory skills (e.g., "python,machine learning,sql")
-- `resumes` (files): Upload multiple resume files
+## Hugging Face Spaces
 
-**Returns:**
-Sorted list of resumes with scoring details and recommendations.
+This backend is compatible with Hugging Face Docker Spaces.
 
-## Project Structure
+1. Create a new Space and choose the Docker SDK.
+2. Push this backend repository contents to the Space.
+3. Ensure the Space uses the `Dockerfile` in the backend root.
+4. The container starts with `uvicorn app.main:app --host 0.0.0.0 --port 7860`.
+5. Verify `/` and `/health` after deployment.
+
+## Endpoint Details
+
+`POST /api/rank-resumes`
+
+Request form fields:
+- `job_description`
+- `resumes`
+
+Response fields include:
+- `domain_detected`
+- `domain_confidence`
+- `semantic_similarity`
+- `skill_match_score`
+- `related_skill_score`
+- `experience_match_score`
+- `final_score`
+- `matched_skills`
+- `related_skills_detected`
+- `missing_skills`
+- `missing_certifications`
+- `explanation`
+
+## Validation
+
+Run the backend tests with:
+
+```bash
+python -m unittest discover -s tests
+```
+
+For a containerized check, build and run the Docker image, then open `/docs` and `/health`.
+
+## Structure
 
 ```
 backend/
 ├── app/
-│   ├── main.py               # FastAPI entry point
 │   ├── api/
-│   │   └── routes.py         # API endpoints
+│   ├── data/
 │   ├── services/
-│   │   ├── parser.py         # PDF/DOCX text extraction
-│   │   ├── preprocess.py     # Text cleaning
-│   │   ├── extractskills.py  # NER-based skill extraction
-│   │   ├── requiredskills.py # Requirement sentence extraction
-│   │   └── scoring.py        # Weighted scoring
 │   └── utils/
-├── requirements.txt
-└── README.md
+└── tests/
 ```

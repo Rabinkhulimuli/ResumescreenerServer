@@ -1,27 +1,28 @@
 import re
 import nltk
+from functools import lru_cache
 from typing import List
 
-try:
+from app.startup import ensure_nltk_resources
+
+@lru_cache(maxsize=1)
+def get_stop_words() -> set[str]:
+    ensure_nltk_resources()
     from nltk.corpus import stopwords
-    nltk.download('stopwords', quiet=True)
-    nltk.download('punkt', quiet=True)
-    nltk.download('punkt_tab', quiet=True)
-    nltk.download('averaged_perceptron_tagger', quiet=True)
-    nltk.download('averaged_perceptron_tagger_eng', quiet=True)
-except LookupError:
-    pass
 
-STOP_WORDS = set(stopwords.words("english"))
+    return set(stopwords.words("english"))
 
-# We keep a tiny fallback list of generic technical-adjacent nouns
-# that NLTK sometimes accidentally tags as Proper Nouns if capitalized.
-# This is 90% smaller than the previous hardcoded lists!
-IGNORE_TERMS = STOP_WORDS | {
+
+def get_ignore_terms() -> set[str]:
+    stop_words = get_stop_words()
+    # We keep a tiny fallback list of generic technical-adjacent nouns
+    # that NLTK sometimes accidentally tags as Proper Nouns if capitalized.
+    # This is 90% smaller than the previous hardcoded lists!
+    return stop_words | {
     "experience", "knowledge", "ability", "candidate", "role", "position", 
     "team", "work", "responsibilities", "requirements", "skills", "salary",
     "project", "services", "system", "design", "development", "engineer", "manager"
-}
+    }
 
 KEYWORD_PATTERNS = [
     r"(?:experience\s+(?:with|in|working\s+with)|proficient\s+in|skilled\s+in|background\s+in|knowledge\s+of|familiar(?:ity)?\s+with|expertise\s+in|hands[- ]on\s+experience\s+with)\s+([^\.\n;:]+)",
@@ -45,10 +46,11 @@ def _is_valid_keyword(phrase: str) -> bool:
     phrase_lower = phrase.lower()
     if not phrase_lower or len(phrase_lower) <= 1:
         return False
-    if phrase_lower in IGNORE_TERMS:
+    ignore_terms = get_ignore_terms()
+    if phrase_lower in ignore_terms:
         return False
     tokens = phrase_lower.split()
-    if len(tokens) > 3 or all(t in IGNORE_TERMS for t in tokens):
+    if len(tokens) > 3 or all(t in ignore_terms for t in tokens):
         return False
     return True
 
@@ -56,6 +58,7 @@ def extract_job_keywords(job_description: str, limit: int = 15) -> List[str]:
     if not isinstance(job_description, str):
         job_description = str(job_description)
 
+    ignore_terms = get_ignore_terms()
     extracted = set()
 
     # 1. Regex Pattern Matching (Highly Accurate)
@@ -66,8 +69,10 @@ def extract_job_keywords(job_description: str, limit: int = 15) -> List[str]:
                 normalized = _normalize_phrase(part)
                 # Trim stopwords from bounds
                 words = normalized.split()
-                while words and words[0] in IGNORE_TERMS: words.pop(0)
-                while words and words[-1] in IGNORE_TERMS: words.pop()
+                while words and words[0] in ignore_terms:
+                    words.pop(0)
+                while words and words[-1] in ignore_terms:
+                    words.pop()
                 final_phrase = " ".join(words)
                 
                 if _is_valid_keyword(final_phrase):

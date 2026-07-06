@@ -1,130 +1,124 @@
-import re
-from typing import Optional
+from __future__ import annotations
 
-from app.utils.experience import extract_resume_experience_years
+from dataclasses import dataclass
+from typing import Iterable
 
-
-def _normalize_text(text: str) -> str:
-    if not isinstance(text, str):
-        return ""
-    text = text.lower()
-    text = text.replace("react.js", "react js").replace("reactjs", "react js")
-    text = text.replace("next.js", "next js").replace("nextjs", "next js")
-    text = text.replace("node.js", "node js").replace("nodejs", "node js")
-    text = text.replace("vue.js", "vue js").replace("vuejs", "vue js")
-    text = text.replace("c++", "c plus plus")
-    text = text.replace("c#", "c sharp")
-    text = text.replace(".net", "dot net")
-    text = re.sub(r"[^a-z0-9+#./\s-]", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
+from app.services.experience_extractor import ExperienceExtractor
+from app.services.skill_normalizer import SkillNormalizer
 
 
-def skill_in_text(skill, text_normalized):
-    """
-    Check if a skill exists in the resume text.
-    Matches whole words, case-insensitive.
-    """
-    if not skill or not text_normalized:
-        return False
-        
-    normalized_skill = _normalize_text(skill)
-    
-    if not normalized_skill:
-        return False
+@dataclass(slots=True)
+class PenaltyConfig:
+    missing_mandatory_skill: float = 0.03
+    missing_related_skill: float = 0.01
+    missing_certification: float = 0.05
+    missing_experience_per_year: float = 0.04
+    floor: float = 0.0
 
-    # Direct phrase match first.
-    # Using \b word boundaries
-    pattern = r'\b' + re.escape(normalized_skill) + r'\b'
-    if re.search(pattern, text_normalized) is not None:
-        return True
 
-    # Fallback: if it's a multi-word skill, check if all words appear very close to each other
-    tokens = normalized_skill.split()
-    if len(tokens) > 1:
-        resume_tokens = set(text_normalized.split())
-        # Make sure all parts of the skill are somewhere in the resume
-        if all(token in resume_tokens for token in tokens):
-            return True
+@dataclass(slots=True)
+class ScoreBreakdown:
+    semantic_score: float
+    skill_score: float
+    related_skill_score: float
+    experience_score: float
+    base_score: float
+    penalty_score: float
+    final_score: float
 
-    return False
+
+class ScoreCalculator:
+    def __init__(self, penalties: PenaltyConfig | None = None) -> None:
+        self.penalties = penalties or PenaltyConfig()
+        self.normalizer = SkillNormalizer()
+
+    def score(
+        self,
+        semantic_score: float,
+        skill_score: float,
+        related_skill_score: float,
+        experience_score: float,
+        missing_mandatory_skills: Iterable[str] | None = None,
+        missing_related_skills: Iterable[str] | None = None,
+        missing_certifications: Iterable[str] | None = None,
+        experience_gap_years: float | None = None,
+    ) -> ScoreBreakdown:
+        base_score = (
+            (0.40 * semantic_score)
+            + (0.30 * skill_score)
+            + (0.20 * related_skill_score)
+            + (0.10 * experience_score)
+        )
+
+        penalty = 0.0
+        penalty += len(list(missing_mandatory_skills or [])) * self.penalties.missing_mandatory_skill
+        penalty += len(list(missing_related_skills or [])) * self.penalties.missing_related_skill
+        penalty += len(list(missing_certifications or [])) * self.penalties.missing_certification
+
+        if experience_gap_years is not None and experience_gap_years < 0:
+            penalty += abs(experience_gap_years) * self.penalties.missing_experience_per_year
+
+        final_score = max(base_score - penalty, self.penalties.floor)
+
+        return ScoreBreakdown(
+            semantic_score=round(semantic_score, 3),
+            skill_score=round(skill_score, 3),
+            related_skill_score=round(related_skill_score, 3),
+            experience_score=round(experience_score, 3),
+            base_score=round(base_score, 3),
+            penalty_score=round(penalty, 3),
+            final_score=round(final_score, 3),
+        )
 
 
 def calculate_score(
-    cosine_similarity,
-    resume_text,
-    required_skills,
-    required_experience_years: Optional[float] = None,
-    resume_experience_years: Optional[float] = None,
+    cosine_similarity: float,
+    resume_text: str,
+    required_skills: list,
+    required_experience_years: float | None = None,
+    resume_experience_years: float | None = None,
 ):
-    """
-    Calculate resume score based on cosine similarity and required skills.
+    """Backward-compatible helper kept for older call sites."""
 
-    Args:
-        cosine_similarity: Float between 0-1
-        resume_text: String content of resume
-        required_skills: List of skill strings extracted from JD (NER)
-    """
-    if not isinstance(resume_text, str):
-        resume_text = str(resume_text)
+    normalizer = SkillNormalizer()
+    extractor = ExperienceExtractor()
+    resume_mentions = normalizer.extract_skill_mentions(resume_text, required_skills)
+    normalized_required = normalizer.normalize_skills(required_skills)
+    matched = [skill for skill in normalized_required if skill in resume_mentions]
+    missing = [skill for skill in normalized_required if skill not in matched]
 
-    resume_text_normalized = _normalize_text(resume_text)
     if resume_experience_years is None:
-        resume_experience_years = extract_resume_experience_years(resume_text)
+        resume_experience_years = extractor.extract_resume_experience_years(resume_text)
 
-    matched = []
-    missing = []
+    if required_experience_years is None:
+        experience_score = 1.0
+        experience_gap_years = None
+    elif resume_experience_years is None:
+        experience_score = 0.0
+        experience_gap_years = round(0.0 - required_experience_years, 1)
+    else:
+        experience_gap_years = round(resume_experience_years - required_experience_years, 1)
+        experience_score = 1.0 if experience_gap_years >= 0 else max(resume_experience_years / required_experience_years, 0.0)
 
-    if not required_skills:
-        return {
-            "cosine_similarity": round(cosine_similarity, 3),
-            "skill_match_score": round(cosine_similarity, 3),
-            "final_score": round(cosine_similarity, 3),
-            "matched_skills": matched,
-            "missing_skills": missing,
-        }
-
-    # Compare each required skill individually
-    for skill in required_skills:
-        if isinstance(skill, str) and skill_in_text(skill, resume_text_normalized):
-            matched.append(skill)
-        else:
-            missing.append(skill)
-
-    total_skills = len(required_skills) if required_skills else 1
-    skill_match_score = len(matched) / total_skills
-
-    experience_match_score = 0.5
-    experience_gap_years = None
-    if required_experience_years is not None:
-        if resume_experience_years is None:
-            experience_match_score = 0.0
-            experience_gap_years = round(0.0 - required_experience_years, 1)
-        else:
-            experience_gap_years = round(resume_experience_years - required_experience_years, 1)
-            if required_experience_years <= 0:
-                experience_match_score = 1.0
-            else:
-                experience_ratio = resume_experience_years / required_experience_years
-                experience_match_score = max(0.0, min(1.0, experience_ratio))
-
-    # Weighted final score: semantic fit + explicit skill overlap + experience fit.
-    final_score = (0.55 * cosine_similarity) + (0.25 * skill_match_score) + (0.20 * experience_match_score)
-
-    # Mild penalty when most required skills are missing.
-    if len(missing) > total_skills / 2:
-        final_score *= 0.85
-
-    if required_experience_years is not None and resume_experience_years is not None and resume_experience_years < required_experience_years:
-        final_score *= 0.9
+    skill_score = len(matched) / len(normalized_required) if normalized_required else 0.0
+    calculator = ScoreCalculator()
+    breakdown = calculator.score(
+        semantic_score=cosine_similarity,
+        skill_score=skill_score,
+        related_skill_score=0.0,
+        experience_score=experience_score,
+        missing_mandatory_skills=missing,
+        experience_gap_years=experience_gap_years,
+    )
 
     return {
         "cosine_similarity": round(cosine_similarity, 3),
-        "skill_match_score": round(skill_match_score, 3),
-        "experience_match_score": round(experience_match_score, 3),
+        "skill_match_score": round(skill_score, 3),
+        "experience_match_score": round(experience_score, 3),
         "required_experience_years": None if required_experience_years is None else round(required_experience_years, 1),
         "resume_experience_years": None if resume_experience_years is None else round(resume_experience_years, 1),
         "experience_gap_years": experience_gap_years,
-        "final_score": round(final_score, 3),
+        "final_score": breakdown.final_score,
         "matched_skills": matched,
-        "missing_skills": missing 
+        "missing_skills": missing,
     }
