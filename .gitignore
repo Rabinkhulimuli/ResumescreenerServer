@@ -5,6 +5,17 @@ build/
 dist/
 wheels/
 *.egg-info
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Environment and model caches
+.env
+.env.*
+nltk_data/
+.cache/
 
 # Virtual environments
 .venv
+*.md
